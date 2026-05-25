@@ -1,10 +1,14 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useSettingsStore } from '../store/settingsStore';
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
-export const formatCurrency = (value: number, currency = 'USD') =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(value);
+export const formatCurrency = (value: number, currency?: string) => {
+  const cur = currency ?? useSettingsStore.getState().currency ?? 'USD';
+  const locale = cur === 'PKR' ? 'en-PK' : 'en-US';
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: cur }).format(value);
+};
 
 export const formatDate = (date: string | Date) =>
   new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));

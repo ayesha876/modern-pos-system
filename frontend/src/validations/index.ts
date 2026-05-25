@@ -20,7 +20,7 @@ export const supplierSchema = z.object({
   name: z.string().min(1, 'Company name is required'),
   contactPerson: z.string().optional(),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
-  phone: z.string().min(1, 'Phone is required'),
+  phone: z.string().optional(),
   address: z.string().optional(),
   city: z.string().optional(),
   country: z.string().optional(),
@@ -32,11 +32,11 @@ export const employeeSchema = z.object({
   firstName: z.string().min(1, 'First name is required'),
   lastName: z.string().min(1, 'Last name is required'),
   email: z.string().email('Invalid email').optional().or(z.literal('')),
-  phone: z.string().min(1, 'Phone is required'),
-  position: z.string().min(1, 'Position is required'),
+  phone: z.string().optional(),
+  position: z.string().optional(),
   department: z.string().optional(),
-  salary: z.number({ coerce: true }).min(0).optional(),
-  hireDate: z.string().min(1, 'Hire date is required'),
+  baseSalary: z.number({ coerce: true }).min(0).optional(),
+  hireDate: z.string().optional(),
 });
 
 export const stockAdjustSchema = z.object({

@@ -112,7 +112,7 @@ export default function Dashboard() {
         />
         <StatCard
           title="Total Customers"
-          value={formatCurrency(stats?.metrics?.customers || 0).replace('$', '')}
+          value={(stats?.metrics?.customers || 0).toLocaleString()}
           subtitle={`Inventory: ${formatCurrency(stats?.metrics?.inventoryValue || 0)}`}
           icon={Users}
           color="bg-purple-500"

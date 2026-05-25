@@ -1,5 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '../store/authStore';
+import toast from 'react-hot-toast';
 
 export const api = axios.create({
   baseURL: '/api/v1',
@@ -56,6 +57,11 @@ api.interceptors.response.use(
       } finally {
         isRefreshing = false;
       }
+    }
+
+    if (error.response?.status === 403) {
+      toast.error('You do not have permission to perform this action.');
+      return Promise.reject(error);
     }
 
     return Promise.reject(error);

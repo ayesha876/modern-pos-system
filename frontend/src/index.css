@@ -53,8 +53,61 @@
   body { @apply bg-background text-foreground; }
 }
 
+/* Browser autofill detection — triggers onAnimationStart in controlled inputs */
+@keyframes onAutoFillStart { from {} to {} }
+@keyframes onAutoFillCancel { from {} to {} }
+input:-webkit-autofill { animation-name: onAutoFillStart; animation-duration: 1ms; }
+input:not(:-webkit-autofill) { animation-name: onAutoFillCancel; animation-duration: 1ms; }
+
 /* POS specific styles */
 .pos-grid { display: grid; grid-template-columns: 1fr 420px; height: calc(100vh - 64px); }
 .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .receipt-print { @apply hidden; }
 @media print { .receipt-print { @apply block; } .no-print { @apply hidden; } }
+
+/* Global UI polish */
+@layer components {
+  /* Smooth modal backdrop */
+  .modal-backdrop {
+    @apply fixed inset-0 z-50 flex items-center justify-center bg-black/50;
+    animation: fadeIn 0.15s ease-out;
+  }
+  .modal-card {
+    animation: slideUp 0.18s ease-out;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to   { opacity: 1; transform: translateY(0)   scale(1);    }
+  }
+
+  /* Page header consistent style */
+  .page-header {
+    @apply flex items-center justify-between mb-6;
+  }
+  .page-title {
+    @apply text-2xl font-bold text-gray-900;
+  }
+  .page-subtitle {
+    @apply text-sm text-gray-500 mt-0.5;
+  }
+
+  /* Consistent stat card */
+  .stat-card {
+    @apply bg-white rounded-xl border p-5 shadow-sm;
+  }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { @apply bg-gray-300 rounded-full; }
+::-webkit-scrollbar-thumb:hover { @apply bg-gray-400; }
+
+/* Better number input — hide spinners */
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type=number] { -moz-appearance: textfield; }

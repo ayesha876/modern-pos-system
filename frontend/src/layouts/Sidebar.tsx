@@ -1,5 +1,7 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { useSettingsStore } from '../store/settingsStore';
+import { usePermission } from '../hooks/usePermission';
 import { cn } from '../lib/utils';
 import {
   LayoutDashboard, ShoppingCart, Package, Warehouse, Users,
@@ -11,32 +13,32 @@ interface NavItem {
   label: string;
   path: string;
   icon: React.ComponentType<{ className?: string }>;
-  roles?: string[];
+  permission?: string;
   children?: NavItem[];
 }
 
 const navItems: NavItem[] = [
-  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'MANAGER'] },
-  { label: 'POS / Billing', path: '/pos', icon: ShoppingCart },
-  { label: 'Products', path: '/products', icon: Package },
+  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, permission: 'dashboard.view' },
+  { label: 'POS / Billing', path: '/pos', icon: ShoppingCart, permission: 'pos.use' },
+  { label: 'Products', path: '/products', icon: Package, permission: 'products.view' },
   {
-    label: 'Inventory', path: '/inventory', icon: Warehouse,
+    label: 'Inventory', path: '/inventory', icon: Warehouse, permission: 'inventory.view',
     children: [
-      { label: 'Stock Management', path: '/inventory', icon: Warehouse },
-      { label: 'Purchase Orders', path: '/inventory/purchase-orders', icon: ClipboardList, roles: ['ADMIN', 'MANAGER', 'INVENTORY_STAFF'] },
-    ]
+      { label: 'Stock Management', path: '/inventory', icon: Warehouse, permission: 'inventory.view' },
+      { label: 'Purchase Orders', path: '/inventory/purchase-orders', icon: ClipboardList, permission: 'inventory.purchase_orders.view' },
+    ],
   },
-  { label: 'Customers', path: '/customers', icon: Users },
-  { label: 'Suppliers', path: '/suppliers', icon: Truck, roles: ['ADMIN', 'MANAGER'] },
-  { label: 'Employees', path: '/employees', icon: UserCog, roles: ['ADMIN', 'MANAGER'] },
-  { label: 'Reports', path: '/reports', icon: BarChart3, roles: ['ADMIN', 'MANAGER'] },
+  { label: 'Customers', path: '/customers', icon: Users, permission: 'customers.view' },
+  { label: 'Suppliers', path: '/suppliers', icon: Truck, permission: 'suppliers.view' },
+  { label: 'Employees', path: '/employees', icon: UserCog, permission: 'employees.view' },
+  { label: 'Reports', path: '/reports', icon: BarChart3, permission: 'reports.view' },
   {
-    label: 'Settings', path: '/settings', icon: Settings, roles: ['ADMIN'],
+    label: 'Settings', path: '/settings', icon: Settings, permission: 'settings.view',
     children: [
-      { label: 'General', path: '/settings', icon: Settings },
-      { label: 'Users', path: '/settings/users', icon: UserCog },
-      { label: 'Audit Logs', path: '/settings/audit-logs', icon: Receipt },
-    ]
+      { label: 'General', path: '/settings', icon: Settings, permission: 'settings.view' },
+      { label: 'Users', path: '/settings/users', icon: UserCog, permission: 'users.view' },
+      { label: 'Audit Logs', path: '/settings/audit-logs', icon: Receipt, permission: 'audit_logs.view' },
+    ],
   },
 ];
 
@@ -47,9 +49,9 @@ interface SidebarProps {
 
 export default function Sidebar({ open, onClose }: SidebarProps) {
   const { user } = useAuthStore();
+  const { can } = usePermission();
+  const { storeName, logoUrl } = useSettingsStore();
   const location = useLocation();
-
-  const canAccess = (roles?: string[]) => !roles || roles.includes(user?.role || '');
 
   return (
     <>
@@ -64,9 +66,13 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
       )}>
         <div className="flex h-16 items-center justify-between px-4 border-b border-slate-700 flex-shrink-0">
           {open && (
-            <div className="flex items-center gap-2">
-              <Store className="h-8 w-8 text-indigo-400" />
-              <span className="font-bold text-lg whitespace-nowrap">POS System</span>
+            <div className="flex items-center gap-2 min-w-0">
+              {logoUrl ? (
+                <img src={logoUrl} alt={storeName} className="h-8 w-8 rounded-lg object-cover flex-shrink-0" />
+              ) : (
+                <Store className="h-8 w-8 text-indigo-400 flex-shrink-0" />
+              )}
+              <span className="font-bold text-lg truncate">{storeName}</span>
             </div>
           )}
           <button
@@ -86,10 +92,13 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
 
         <nav className="flex-1 overflow-y-auto py-4 px-2 space-y-1">
           {navItems.map((item) => {
-            if (!canAccess(item.roles)) return null;
+            if (item.permission && !can(item.permission)) return null;
 
             if (item.children) {
-              const isParentActive = item.children.some((c) => location.pathname === c.path);
+              const visibleChildren = item.children.filter(c => !c.permission || can(c.permission));
+              if (visibleChildren.length === 0) return null;
+              const isParentActive = visibleChildren.some((c) => location.pathname === c.path);
+
               return (
                 <div key={item.path}>
                   <div className={cn(
@@ -101,25 +110,22 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
                   </div>
                   {open && (
                     <div className="ml-4 mt-1 space-y-1">
-                      {item.children.map((child) => {
-                        if (!canAccess(child.roles)) return null;
-                        return (
-                          <NavLink
-                            key={child.path}
-                            to={child.path}
-                            end
-                            className={({ isActive }) => cn(
-                              'flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors',
-                              isActive
-                                ? 'bg-indigo-600 text-white'
-                                : 'text-slate-400 hover:bg-slate-700 hover:text-white'
-                            )}
-                          >
-                            <child.icon className="h-4 w-4 flex-shrink-0" />
-                            {child.label}
-                          </NavLink>
-                        );
-                      })}
+                      {visibleChildren.map((child) => (
+                        <NavLink
+                          key={child.path}
+                          to={child.path}
+                          end
+                          className={({ isActive }) => cn(
+                            'flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors',
+                            isActive
+                              ? 'bg-indigo-600 text-white'
+                              : 'text-slate-400 hover:bg-slate-700 hover:text-white'
+                          )}
+                        >
+                          <child.icon className="h-4 w-4 flex-shrink-0" />
+                          {child.label}
+                        </NavLink>
+                      ))}
                     </div>
                   )}
                 </div>

@@ -1,10 +1,11 @@
-import { Menu, Bell, LogOut, User, ChevronDown } from 'lucide-react';
+import { Menu, LogOut, User, ChevronDown } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { cn } from '../lib/utils';
+import NotificationBell from '../components/NotificationBell';
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -14,7 +15,6 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,17 +49,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
       </button>
 
       <div className="flex items-center gap-3">
-        <button
-          onClick={() => navigate('/notifications')}
-          className="relative rounded-lg p-2 text-gray-500 hover:bg-gray-100"
-        >
-          <Bell className="h-5 w-5" />
-          {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-red-500 text-[10px] text-white flex items-center justify-center">
-              {unreadCount > 9 ? '9+' : unreadCount}
-            </span>
-          )}
-        </button>
+        <NotificationBell />
 
         <div className="relative" ref={dropdownRef}>
           <button
@@ -82,7 +72,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
               'dark:bg-gray-800 dark:border-gray-700'
             )}>
               <button
-                onClick={() => { navigate('/settings'); setDropdownOpen(false); }}
+                onClick={() => { navigate('/profile'); setDropdownOpen(false); }}
                 className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300"
               >
                 <User className="h-4 w-4" /> Profile

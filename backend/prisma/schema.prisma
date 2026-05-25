@@ -39,6 +39,7 @@ model Store {
   warehouses     Warehouse[]
   employees      Employee[]
   settings       Setting[]
+  customers      Customer[]
   transfersFrom  InventoryTransfer[] @relation("TransferFrom")
   transfersTo    InventoryTransfer[] @relation("TransferTo")
   purchaseOrders PurchaseOrder[]
@@ -298,6 +299,7 @@ model InventoryTransferItem {
 
 model Customer {
   id                 String   @id @default(cuid())
+  storeId            String?
   code               String   @unique
   firstName          String
   lastName           String
@@ -318,9 +320,11 @@ model Customer {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
+  store          Store?           @relation(fields: [storeId], references: [id])
   sales          Sale[]
   loyaltyHistory LoyaltyHistory[]
 
+  @@index([storeId])
   @@index([phone])
   @@index([email])
   @@map("customers")
@@ -642,14 +646,16 @@ model Expense {
 // ─── Notifications ────────────────────────────────────────────────────────────
 
 model Notification {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
   type      String
   title     String
   message   String
   data      String?
-  isRead    Boolean  @default(false)
-  createdAt DateTime @default(now())
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @default(now()) @updatedAt
 
   user User @relation(fields: [userId], references: [id])
 

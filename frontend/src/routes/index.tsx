@@ -1,10 +1,13 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import Layout from '../layouts/Layout';
+import ProtectedRoute from '../components/ProtectedRoute';
+import NotFound from '../pages/auth/NotFound';
 
 import Login from '../pages/auth/Login';
 import ForgotPassword from '../pages/auth/ForgotPassword';
 import ResetPassword from '../pages/auth/ResetPassword';
+import Unauthorized from '../pages/auth/Unauthorized';
 
 import Dashboard from '../pages/dashboard/Dashboard';
 import POSScreen from '../pages/pos/POSScreen';
@@ -20,63 +23,97 @@ import Reports from '../pages/reports/Reports';
 import Settings from '../pages/settings/Settings';
 import Users from '../pages/settings/Users';
 import AuditLogs from '../pages/settings/AuditLogs';
+import Notifications from '../pages/notifications/Notifications';
+import Profile from '../pages/profile/Profile';
 
-const PrivateRoute = ({ children, roles }: { children: React.ReactNode; roles?: string[] }) => {
-  const { user, isAuthenticated } = useAuthStore();
+export const getRoleHome = (role?: string): string => {
+  if (role === 'CASHIER') return '/pos';
+  if (role === 'INVENTORY_STAFF') return '/products';
+  return '/dashboard';
+};
+
+const AuthGuard = ({ children }: { children: React.ReactNode }) => {
+  const { isAuthenticated } = useAuthStore();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (roles && user && !roles.includes(user.role)) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 };
 
 export default function AppRoutes() {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
 
   return (
     <Routes>
-      <Route path="/login" element={isAuthenticated ? <Navigate to="/dashboard" /> : <Login />} />
+      <Route path="/login" element={isAuthenticated ? <Navigate to={getRoleHome(user?.role)} /> : <Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/unauthorized" element={<Unauthorized />} />
 
-      <Route element={<PrivateRoute><Layout /></PrivateRoute>}>
-        <Route index element={<Navigate to="/dashboard" />} />
+      <Route element={<AuthGuard><Layout /></AuthGuard>}>
+        <Route index element={<Navigate to={getRoleHome(user?.role)} />} />
+
         <Route path="/dashboard" element={
-          <PrivateRoute roles={['ADMIN', 'MANAGER']}><Dashboard /></PrivateRoute>
+          <ProtectedRoute permission="dashboard.view"><Dashboard /></ProtectedRoute>
         } />
-        <Route path="/pos" element={<POSScreen />} />
-        <Route path="/products" element={<Products />} />
+
+        <Route path="/pos" element={
+          <ProtectedRoute permission="pos.use"><POSScreen /></ProtectedRoute>
+        } />
+
+        <Route path="/products" element={
+          <ProtectedRoute permission="products.view"><Products /></ProtectedRoute>
+        } />
         <Route path="/products/new" element={
-          <PrivateRoute roles={['ADMIN', 'MANAGER', 'INVENTORY_STAFF']}><ProductForm /></PrivateRoute>
+          <ProtectedRoute permission="products.create"><ProductForm /></ProtectedRoute>
         } />
         <Route path="/products/:id/edit" element={
-          <PrivateRoute roles={['ADMIN', 'MANAGER', 'INVENTORY_STAFF']}><ProductForm /></PrivateRoute>
+          <ProtectedRoute permission="products.edit"><ProductForm /></ProtectedRoute>
         } />
-        <Route path="/inventory" element={<Inventory />} />
+
+        <Route path="/inventory" element={
+          <ProtectedRoute permission="inventory.view"><Inventory /></ProtectedRoute>
+        } />
         <Route path="/inventory/purchase-orders" element={
-          <PrivateRoute roles={['ADMIN', 'MANAGER', 'INVENTORY_STAFF']}><PurchaseOrders /></PrivateRoute>
+          <ProtectedRoute permission="inventory.purchase_orders.view"><PurchaseOrders /></ProtectedRoute>
         } />
-        <Route path="/customers" element={<Customers />} />
-        <Route path="/customers/:id" element={<CustomerDetail />} />
+
+        <Route path="/customers" element={
+          <ProtectedRoute permission="customers.view"><Customers /></ProtectedRoute>
+        } />
+        <Route path="/customers/:id" element={
+          <ProtectedRoute permission="customers.view"><CustomerDetail /></ProtectedRoute>
+        } />
+
         <Route path="/suppliers" element={
-          <PrivateRoute roles={['ADMIN', 'MANAGER']}><Suppliers /></PrivateRoute>
+          <ProtectedRoute permission="suppliers.view"><Suppliers /></ProtectedRoute>
         } />
+
         <Route path="/employees" element={
-          <PrivateRoute roles={['ADMIN', 'MANAGER']}><Employees /></PrivateRoute>
+          <ProtectedRoute permission="employees.view"><Employees /></ProtectedRoute>
         } />
+
         <Route path="/reports" element={
-          <PrivateRoute roles={['ADMIN', 'MANAGER']}><Reports /></PrivateRoute>
+          <ProtectedRoute permission="reports.view"><Reports /></ProtectedRoute>
         } />
+
         <Route path="/settings" element={
-          <PrivateRoute roles={['ADMIN']}><Settings /></PrivateRoute>
+          <ProtectedRoute permission="settings.view"><Settings /></ProtectedRoute>
         } />
         <Route path="/settings/users" element={
-          <PrivateRoute roles={['ADMIN']}><Users /></PrivateRoute>
+          <ProtectedRoute permission="users.view"><Users /></ProtectedRoute>
         } />
         <Route path="/settings/audit-logs" element={
-          <PrivateRoute roles={['ADMIN']}><AuditLogs /></PrivateRoute>
+          <ProtectedRoute permission="audit_logs.view"><AuditLogs /></ProtectedRoute>
         } />
+
+        <Route path="/notifications" element={
+          <ProtectedRoute permission="notifications.view"><Notifications /></ProtectedRoute>
+        } />
+
+        <Route path="/profile" element={<Profile />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/" />} />
+      {/* UX-09: catch-all 404 */}
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }
