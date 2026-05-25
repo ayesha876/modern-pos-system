@@ -41,7 +41,7 @@ export const errorHandler = (
       errors[key] = errors[key] || [];
       errors[key].push(e.message);
     });
-    res.status(422).json({ success: false, message: 'Validation failed', errors });
+    res.status(400).json({ success: false, message: 'Validation failed', errors });
     return;
   }
 

@@ -19,7 +19,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
 
   const [
     todaySales, weeklySales, monthlySales, prevMonthSales,
-    topProducts, lowStockProducts, recentSales,
+    topProducts, allTrackedProducts, recentSales,
     customerCount, inventoryValue, pendingOrders,
   ] = await Promise.all([
     prisma.sale.aggregate({
@@ -49,17 +49,11 @@ export const getDashboardStats = async (req: Request, res: Response) => {
       take: 10,
     }),
     prisma.product.findMany({
-      where: {
-        storeId,
-        status: 'ACTIVE',
-        isTrackStock: true,
-        inventory: { some: { quantity: { lte: 10 } } },
-      },
+      where: { storeId, status: 'ACTIVE', isTrackStock: true },
       select: {
         id: true, name: true, sku: true, minStock: true,
         inventory: { select: { quantity: true } },
       },
-      take: 10,
     }),
     prisma.sale.findMany({
       where: { storeId, status: { not: 'HELD' } },
@@ -71,13 +65,19 @@ export const getDashboardStats = async (req: Request, res: Response) => {
         _count: { select: { items: true } },
       },
     }),
-    prisma.customer.count({ where: { isActive: true } }),
+    prisma.customer.count({ where: { storeId, isActive: true } }),
     prisma.inventory.findMany({
       where: { storeId },
       include: { product: { select: { costPrice: true } } },
     }),
     prisma.purchaseOrder.count({ where: { storeId, status: { in: ['PENDING', 'APPROVED'] } } }),
   ]);
+
+  const lowStockProducts = allTrackedProducts
+    .map((p) => ({ ...p, totalStock: p.inventory.reduce((s, i) => s + i.quantity, 0) }))
+    .filter((p) => p.totalStock <= p.minStock)
+    .sort((a, b) => a.totalStock - b.totalStock)
+    .slice(0, 10);
 
   const totalInventoryValue = inventoryValue.reduce(
     (sum, inv) => sum + inv.quantity * Number(inv.product.costPrice),
@@ -91,11 +91,11 @@ export const getDashboardStats = async (req: Request, res: Response) => {
     : 0;
 
   const since7Days = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-  const last7Days = await prisma.$queryRaw<{ date: string; total: number; count: number }[]>`
+  const last7Days = await prisma.$queryRaw<{ date: string; revenue: number; orders: number }[]>`
     SELECT
       DATE("createdAt") as date,
-      CAST(SUM("totalAmount") AS REAL) as total,
-      CAST(COUNT(*) AS INTEGER) as count
+      CAST(SUM("totalAmount") AS REAL) as revenue,
+      CAST(COUNT(*) AS INTEGER) as orders
     FROM sales
     WHERE "storeId" = ${storeId}
       AND status = 'COMPLETED'
@@ -119,10 +119,7 @@ export const getDashboardStats = async (req: Request, res: Response) => {
       growth: Math.round(revenueGrowth * 100) / 100,
     },
     topProducts,
-    lowStockProducts: lowStockProducts.map((p) => ({
-      ...p,
-      totalStock: p.inventory.reduce((s, i) => s + i.quantity, 0),
-    })),
+    lowStockProducts,
     recentTransactions: recentSales,
     metrics: {
       customers: customerCount,

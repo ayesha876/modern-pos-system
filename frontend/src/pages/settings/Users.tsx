@@ -14,7 +14,7 @@ interface User {
 
 type CreateForm = {
   firstName: string; lastName: string; email: string; password: string;
-  role: string; storeId: string;
+  role: string;
 };
 
 type EditForm = {
@@ -39,7 +39,8 @@ export default function Users() {
   const pwdForm = useForm<{ newPassword: string }>();
 
   const createMutation = useMutation({
-    mutationFn: (d: CreateForm) => api.post('/auth/register', d),
+    // BUG-14: use /users endpoint (storeId comes from JWT, not the form)
+    mutationFn: (d: CreateForm) => api.post('/users', d),
     onSuccess: () => {
       toast.success('User created');
       qc.invalidateQueries({ queryKey: ['users'] });
@@ -157,8 +158,13 @@ export default function Users() {
                         className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500" title="Reset Password">
                         <KeyRound className="h-4 w-4" />
                       </button>
-                      <button onClick={() => { if (confirm('Delete this user?')) deleteMutation.mutate(u.id); }}
-                        className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500" title="Delete">
+                      <button
+                        onClick={() => { if (window.confirm(`Delete ${u.firstName} ${u.lastName}? This cannot be undone.`)) deleteMutation.mutate(u.id); }}
+                        disabled={deleteMutation.isPending}
+                        className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 disabled:opacity-40"
+                        title="Delete user"
+                        aria-label={`Delete user ${u.firstName} ${u.lastName}`}
+                      >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
@@ -190,8 +196,8 @@ export default function Users() {
 
       {/* Create Modal */}
       {createModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
+        <div className="modal-backdrop" onClick={() => setCreateModal(false)}>
+          <div className="modal-card bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-xl font-bold">Add User</h2>
               <button onClick={() => setCreateModal(false)} className="p-1.5 rounded-lg hover:bg-gray-100">
@@ -219,7 +225,7 @@ export default function Users() {
               <div>
                 <label className="block text-sm font-medium mb-1">Password *</label>
                 <input {...createForm.register('password', { required: true, minLength: 8 })} type="password"
-                  placeholder="Min 8 characters"
+                  placeholder="Min 8 chars, 1 uppercase, 1 number"
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
               <div>
@@ -246,8 +252,8 @@ export default function Users() {
 
       {/* Edit Modal */}
       {editTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
+        <div className="modal-backdrop" onClick={() => setEditTarget(null)}>
+          <div className="modal-card bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-xl font-bold">Edit User</h2>
               <button onClick={() => setEditTarget(null)} className="p-1.5 rounded-lg hover:bg-gray-100">
@@ -299,8 +305,8 @@ export default function Users() {
 
       {/* Reset Password Modal */}
       {pwdTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+        <div className="modal-backdrop" onClick={() => setPwdTarget(null)}>
+          <div className="modal-card bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-xl font-bold">Reset Password</h2>
               <button onClick={() => setPwdTarget(null)} className="p-1.5 rounded-lg hover:bg-gray-100">

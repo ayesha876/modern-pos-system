@@ -27,6 +27,10 @@ const loginSchema = z.object({
 export const register = async (req: Request, res: Response) => {
   const data = registerSchema.parse(req.body);
 
+  // BUG-13: verify the storeId actually exists before allowing registration
+  const storeExists = await prisma.store.findUnique({ where: { id: data.storeId, isActive: true } });
+  if (!storeExists) throw new AppError('Invalid store', 400);
+
   const exists = await prisma.user.findUnique({ where: { email: data.email } });
   if (exists) throw new AppError('Email already registered', 409);
 
@@ -60,12 +64,21 @@ export const login = async (req: Request, res: Response) => {
     include: { store: { select: { id: true, name: true, code: true, currency: true } } },
   });
 
-  if (!user || !(await bcrypt.compare(password, user.password))) {
-    throw new AppError('Invalid email or password', 401);
+  if (!user) {
+    throw new AppError('No account found with this email address.', 401);
   }
 
-  if (user.status !== 'ACTIVE') throw new AppError('Account is suspended', 403);
-  if (!user.emailVerified) throw new AppError('Please verify your email first', 403);
+  const passwordMatch = await bcrypt.compare(password, user.password);
+  if (!passwordMatch) {
+    throw new AppError('Incorrect password. Please try again.', 401);
+  }
+
+  if (user.status !== 'ACTIVE') {
+    throw new AppError('Your account has been deactivated. Contact your administrator.', 403);
+  }
+  if (!user.emailVerified) {
+    throw new AppError('Please verify your email before signing in.', 403);
+  }
 
   const accessToken = generateAccessToken(user.id);
   const refreshToken = generateRefreshToken(user.id);
@@ -179,6 +192,9 @@ export const forgotPassword = async (req: Request, res: Response) => {
     });
 
     await EmailService.sendPasswordResetEmail(email, token, user.firstName);
+  } else {
+    // API-02: add artificial delay to prevent email enumeration via timing oracle
+    await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 200));
   }
 
   return sendSuccess(res, null, 'If email exists, a reset link has been sent');

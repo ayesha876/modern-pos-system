@@ -89,23 +89,46 @@ export class NotificationService {
   }
 
   static async getUserNotifications(userId: string) {
-    return prisma.notification.findMany({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+    const [notifs, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      }),
+      prisma.notification.count({ where: { userId, isRead: false } }),
+    ]);
+
+    const notifications = notifs.map((n) => ({
+      ...n,
+      data: n.data
+        ? (() => { try { return JSON.parse(n.data as string); } catch { return n.data; } })()
+        : null,
+    }));
+
+    return { notifications, unreadCount, total: notifications.length };
   }
 
   static async markAsRead(userId: string, id?: string) {
+    const now = new Date();
     if (id) {
       return prisma.notification.updateMany({
         where: { id, userId },
-        data: { isRead: true },
+        data: { isRead: true, readAt: now },
       });
     }
     return prisma.notification.updateMany({
-      where: { userId },
-      data: { isRead: true },
+      where: { userId, isRead: false },
+      data: { isRead: true, readAt: now },
     });
+  }
+
+  static async deleteOne(userId: string, id: string) {
+    const notif = await prisma.notification.findFirst({ where: { id, userId } });
+    if (!notif) return null;
+    return prisma.notification.delete({ where: { id } });
+  }
+
+  static async clearAll(userId: string) {
+    return prisma.notification.deleteMany({ where: { userId } });
   }
 }

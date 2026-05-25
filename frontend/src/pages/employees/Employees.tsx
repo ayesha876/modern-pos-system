@@ -8,10 +8,12 @@ import {
   Briefcase, X, Calendar, DollarSign
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PermissionGuard from '../../components/PermissionGuard';
 import { useForm } from 'react-hook-form';
+import ExportButton from '../../components/ExportButton';
 
 interface Employee {
-  id: string; employeeId: string; firstName: string; lastName: string;
+  id: string; employeeNo: string; firstName: string; lastName: string;
   email: string; phone: string; position: string; department: string;
   baseSalary: number; hireDate: string; isActive: boolean;
   user: { role: string } | null;
@@ -54,10 +56,13 @@ export default function Employees() {
   const closeModal = () => setModal(null);
 
   const saveMutation = useMutation({
-    mutationFn: (d: FormData) =>
-      modal === 'create'
-        ? api.post('/employees', { ...d, baseSalary: parseFloat(d.baseSalary) })
-        : api.put(`/employees/${(modal as Employee).id}`, { ...d, baseSalary: parseFloat(d.baseSalary) }),
+    mutationFn: (d: FormData) => {
+      const salary = d.baseSalary === '' ? undefined : parseFloat(d.baseSalary);
+      const payload = { ...d, baseSalary: (salary !== undefined && !isNaN(salary)) ? salary : undefined };
+      return modal === 'create'
+        ? api.post('/employees', payload)
+        : api.put(`/employees/${(modal as Employee).id}`, payload);
+    },
     onSuccess: () => {
       toast.success(modal === 'create' ? 'Employee added' : 'Employee updated');
       qc.invalidateQueries({ queryKey: ['employees'] });
@@ -82,10 +87,17 @@ export default function Employees() {
           <h1 className="text-2xl font-bold text-gray-900">Employees</h1>
           <p className="text-gray-500 text-sm mt-1">{meta?.total || 0} team members</p>
         </div>
-        <button onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">
-          <Plus className="h-4 w-4" /> Add Employee
-        </button>
+        <div className="flex gap-2">
+          <PermissionGuard permission="employees.export">
+            <ExportButton endpoint="/employees/export" filename="employees" />
+          </PermissionGuard>
+          <PermissionGuard permission="employees.create">
+            <button onClick={openCreate}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">
+              <Plus className="h-4 w-4" /> Add Employee
+            </button>
+          </PermissionGuard>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border p-4 mb-6">
@@ -120,7 +132,7 @@ export default function Employees() {
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-gray-900">{emp.firstName} {emp.lastName}</p>
-                    <p className="text-xs text-gray-400">{emp.employeeId}</p>
+                    <p className="text-xs text-gray-400">{emp.employeeNo}</p>
                   </div>
                 </div>
                 <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-full ${emp.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
@@ -167,14 +179,21 @@ export default function Employees() {
               </div>
 
               <div className="flex gap-2 pt-1 border-t mt-auto">
-                <button onClick={() => openEdit(emp)}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 border rounded-lg text-xs hover:bg-gray-50 text-gray-600">
-                  <Edit2 className="h-3.5 w-3.5" /> Edit
-                </button>
-                <button onClick={() => { if (confirm('Remove this employee?')) deleteMutation.mutate(emp.id); }}
-                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 border border-red-100 rounded-lg text-xs hover:bg-red-50 text-red-500">
-                  <Trash2 className="h-3.5 w-3.5" /> Delete
-                </button>
+                <PermissionGuard permission="employees.edit">
+                  <button onClick={() => openEdit(emp)}
+                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 border rounded-lg text-xs hover:bg-gray-50 text-gray-600">
+                    <Edit2 className="h-3.5 w-3.5" /> Edit
+                  </button>
+                </PermissionGuard>
+                <PermissionGuard permission="employees.delete">
+                  <button
+                    onClick={() => { if (confirm(`Remove ${emp.firstName} ${emp.lastName}? This cannot be undone.`)) deleteMutation.mutate(emp.id); }}
+                    disabled={deleteMutation.isPending}
+                    aria-label={`Delete employee ${emp.firstName} ${emp.lastName}`}
+                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 border border-red-100 rounded-lg text-xs hover:bg-red-50 text-red-500 disabled:opacity-50">
+                    <Trash2 className="h-3.5 w-3.5" /> {deleteMutation.isPending ? 'Deleting…' : 'Delete'}
+                  </button>
+                </PermissionGuard>
               </div>
             </div>
           ))}
@@ -195,8 +214,8 @@ export default function Employees() {
 
       {/* Add / Edit Modal */}
       {modal !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="modal-backdrop" onClick={closeModal}>
+          <div className="modal-card bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-xl font-bold">{modal === 'create' ? 'Add Employee' : 'Edit Employee'}</h2>
               <button onClick={closeModal} className="p-1.5 rounded-lg hover:bg-gray-100">

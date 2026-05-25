@@ -1,16 +1,17 @@
 import { Router } from 'express';
 import * as auth from './auth.controller';
 import { authenticate } from '../../middleware/auth.middleware';
-import { authRateLimiter } from '../../middleware/rateLimiter.middleware';
+import { authRateLimiter, strictRateLimiter } from '../../middleware/rateLimiter.middleware';
 
 const router = Router();
 
-router.post('/register', auth.register);
+// API-01: apply rate limiting to all sensitive auth endpoints
+router.post('/register', authRateLimiter, auth.register);
 router.post('/login', authRateLimiter, auth.login);
-router.post('/refresh-token', auth.refreshToken);
+router.post('/refresh-token', authRateLimiter, auth.refreshToken);
 router.post('/logout', authenticate, auth.logout);
-router.post('/forgot-password', auth.forgotPassword);
-router.post('/reset-password', auth.resetPassword);
+router.post('/forgot-password', strictRateLimiter, auth.forgotPassword);
+router.post('/reset-password', strictRateLimiter, auth.resetPassword);
 router.get('/verify-email', auth.verifyEmail);
 router.get('/profile', authenticate, auth.getProfile);
 router.put('/profile', authenticate, auth.updateProfile);

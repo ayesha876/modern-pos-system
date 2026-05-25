@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/utils';
@@ -30,7 +30,7 @@ export default function AuditLogs() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['audit-logs', page, search, action, entity],
-    queryFn: () => api.get('/audit-logs', { params: { page, limit: 25, search, action, entity } }),
+    queryFn: () => api.get('/settings/audit-logs', { params: { page, limit: 25, search, action, entity } }),
   });
 
   const logs: AuditLog[] = data?.data?.data || [];
@@ -93,8 +93,8 @@ export default function AuditLogs() {
                 <tr key={i}><td colSpan={6} className="px-4 py-3"><div className="h-4 bg-gray-100 rounded animate-pulse" /></td></tr>
               ))
               : logs.map((log) => (
-                <>
-                  <tr key={log.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => toggleExpand(log.id)}>
+                <React.Fragment key={log.id}>
+                  <tr className="hover:bg-gray-50 cursor-pointer" onClick={() => toggleExpand(log.id)}>
                     <td className="px-4 py-3">
                       <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${ACTION_COLORS[log.action] || 'bg-gray-100 text-gray-600'}`}>
                         {log.action}
@@ -127,7 +127,7 @@ export default function AuditLogs() {
                     </td>
                   </tr>
                   {expanded === log.id && log.changes && Object.keys(log.changes).length > 0 && (
-                    <tr key={`${log.id}-detail`} className="bg-gray-50">
+                    <tr className="bg-gray-50">
                       <td colSpan={6} className="px-6 py-3">
                         <div className="text-xs font-medium text-gray-500 mb-2">Changes</div>
                         <pre className="text-xs text-gray-700 bg-white border rounded-lg p-3 overflow-x-auto max-h-48">
@@ -136,7 +136,7 @@ export default function AuditLogs() {
                       </td>
                     </tr>
                   )}
-                </>
+                </React.Fragment>
               ))}
           </tbody>
         </table>

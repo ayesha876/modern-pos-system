@@ -3,6 +3,10 @@ import * as settings from './settings.controller';
 import { authenticate, authorize } from '../../middleware/auth.middleware';
 
 const router = Router();
+
+// Public — no auth required (used by login page)
+router.get('/public', settings.getPublicSettings);
+
 router.use(authenticate);
 
 router.get('/', settings.getSettings);
