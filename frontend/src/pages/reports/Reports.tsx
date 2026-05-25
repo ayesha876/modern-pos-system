@@ -3,9 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { formatCurrency, formatDateOnly } from '../../lib/utils';
 import {
-  BarChart3, TrendingUp, Download, ShoppingCart, Package,
+  BarChart3, TrendingUp, ShoppingCart, Package,
   Users, DollarSign, Calendar, ArrowUpRight, ArrowDownRight
 } from 'lucide-react';
+import ExportButton from '../../components/ExportButton';
 import {
   Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement,
   PointElement, Title, Tooltip, Legend, ArcElement
@@ -52,7 +53,7 @@ export default function Reports() {
   const [tab, setTab] = useState<ReportTab>('sales');
   const [range, setRange] = useState<DateRange>('30d');
 
-  const { data: summaryData, isLoading: loadingSummary } = useQuery({
+  const { data: summaryData, isLoading: loadingSummary, isError: summaryError } = useQuery({
     queryKey: ['report-summary', range],
     queryFn: () => api.get('/reports/sales/summary', { params: { range } }),
   });
@@ -87,9 +88,6 @@ export default function Reports() {
     new Date(d.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   );
 
-  const handleExport = (type: string) => {
-    window.location.href = `/api/v1/reports/export/${type}/excel?range=${range}`;
-  };
 
   const tabs: { key: ReportTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { key: 'sales', label: 'Sales', icon: TrendingUp },
@@ -97,6 +95,22 @@ export default function Reports() {
     { key: 'customers', label: 'Customers', icon: Users },
     { key: 'inventory', label: 'Inventory', icon: BarChart3 },
   ];
+
+  if (summaryError) {
+    return (
+      <div className="p-6 flex flex-col items-center justify-center min-h-[60vh] text-center">
+        <BarChart3 className="h-12 w-12 text-gray-300 mb-3" />
+        <h2 className="text-lg font-semibold text-gray-700 mb-1">Failed to load reports</h2>
+        <p className="text-sm text-gray-400 mb-4">There was a problem fetching your report data. Please try again.</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -113,10 +127,16 @@ export default function Reports() {
               <option key={v} value={v}>{l}</option>
             ))}
           </select>
-          <button onClick={() => handleExport('sales')}
-            className="flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50">
-            <Download className="h-4 w-4" /> Export
-          </button>
+          <ExportButton
+            endpoint="/reports/export/sales/excel"
+            filename="sales-report"
+            params={{ range }}
+            formats={[
+              { key: 'excel', label: 'Excel (.xlsx)', ext: 'xlsx', endpoint: '/reports/export/sales/excel' },
+              { key: 'csv', label: 'CSV (.csv)', ext: 'csv', endpoint: '/reports/export/sales/csv' },
+              { key: 'pdf', label: 'PDF (.pdf)', ext: 'pdf', endpoint: '/reports/export/sales/pdf' },
+            ]}
+          />
         </div>
       </div>
 
@@ -258,10 +278,13 @@ export default function Reports() {
             <div className="bg-white rounded-xl border p-6">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-semibold">Top Products by Revenue</h3>
-                <button onClick={() => handleExport('products')}
-                  className="flex items-center gap-1.5 text-xs text-indigo-600 hover:underline">
-                  <Download className="h-3.5 w-3.5" /> Export
-                </button>
+                <ExportButton
+                  endpoint="/reports/export/products/excel"
+                  filename="top-products"
+                  params={{ range }}
+                  formats={[{ key: 'excel', label: 'Excel (.xlsx)', ext: 'xlsx' }]}
+                  className="!inline-flex"
+                />
               </div>
               {topProducts.length === 0 ? (
                 <div className="py-10 text-center text-gray-400 text-sm">No data</div>
@@ -346,10 +369,14 @@ export default function Reports() {
           <div className="bg-white rounded-xl border p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold">Inventory Value by Category</h3>
-              <button onClick={() => handleExport('inventory')}
-                className="flex items-center gap-1.5 text-xs text-indigo-600 hover:underline">
-                <Download className="h-3.5 w-3.5" /> Export
-              </button>
+              <ExportButton
+                endpoint="/reports/export/inventory/excel"
+                filename="inventory-report"
+                formats={[
+                  { key: 'excel', label: 'Excel (.xlsx)', ext: 'xlsx', endpoint: '/reports/export/inventory/excel' },
+                  { key: 'csv', label: 'CSV (.csv)', ext: 'csv', endpoint: '/reports/export/inventory/csv' },
+                ]}
+              />
             </div>
             {(inventory.byCategory || []).length === 0 ? (
               <div className="py-10 text-center text-gray-400 text-sm">No category data available</div>

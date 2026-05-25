@@ -6,7 +6,11 @@ import { formatCurrency, formatDate } from '../../lib/utils';
 import { useDebounce } from '../../hooks/useDebounce';
 import { Users, Plus, Search, Star, Phone, Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PermissionGuard from '../../components/PermissionGuard';
 import { useForm } from 'react-hook-form';
+import ExportButton from '../../components/ExportButton';
+import ImportButton from '../../components/ImportButton';
+import type { ImportRow } from '../../utils/importUtils';
 
 const TIER_COLORS: Record<string, string> = {
   BRONZE: 'bg-amber-100 text-amber-800',
@@ -28,7 +32,9 @@ export default function Customers() {
     queryFn: () => api.get('/customers', { params: { page, limit: 20, search: debouncedSearch } }),
   });
 
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
+  const { register, handleSubmit, reset, formState: { isSubmitting, errors: formErrors } } = useForm<{
+    firstName: string; lastName: string; phone?: string; email?: string;
+  }>();
 
   const createMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) => api.post('/customers', data),
@@ -41,6 +47,13 @@ export default function Customers() {
     onError: (err) => toast.error(apiError(err)),
   });
 
+  const handleImport = async (rows: ImportRow[]) => {
+    const res = await api.post('/customers/bulk-import', rows);
+    const { imported, failed } = res.data?.data ?? {};
+    toast.success(`Imported ${imported} customers${failed ? `, ${failed} failed` : ''}`);
+    qc.invalidateQueries({ queryKey: ['customers'] });
+  };
+
   const customers = data?.data?.data || [];
   const meta = data?.data?.meta;
 
@@ -51,10 +64,24 @@ export default function Customers() {
           <h1 className="text-2xl font-bold">Customers</h1>
           <p className="text-gray-500 text-sm mt-1">{meta?.total || 0} registered customers</p>
         </div>
-        <button onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">
-          <Plus className="h-4 w-4" /> Add Customer
-        </button>
+        <div className="flex gap-2">
+          <PermissionGuard permission="customers.export">
+            <ExportButton endpoint="/customers/export" filename="customers" />
+          </PermissionGuard>
+          <PermissionGuard permission="customers.import">
+            <ImportButton
+              onImport={handleImport}
+              requiredFields={['First Name']}
+              entityName="customers"
+            />
+          </PermissionGuard>
+          <PermissionGuard permission="customers.create">
+            <button onClick={() => setShowCreate(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">
+              <Plus className="h-4 w-4" /> Add Customer
+            </button>
+          </PermissionGuard>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border p-4 mb-6">
@@ -136,27 +163,36 @@ export default function Customers() {
 
       {/* Create Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
+        <div className="modal-backdrop" onClick={() => setShowCreate(false)}>
+          <div className="modal-card bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
             <h2 className="text-xl font-bold mb-4">Add Customer</h2>
             <form onSubmit={handleSubmit((d) => createMutation.mutate(d))} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium mb-1">First Name *</label>
-                  <input {...register('firstName', { required: true })} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none" />
+                  <label htmlFor="cust-firstName" className="block text-sm font-medium mb-1">First Name <span className="text-red-500">*</span></label>
+                  <input id="cust-firstName" {...register('firstName', { required: 'First name is required' })}
+                    className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${formErrors.firstName ? 'border-red-400 bg-red-50' : ''}`} />
+                  {formErrors.firstName && <p className="mt-1 text-xs text-red-500">{formErrors.firstName.message}</p>}
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1">Last Name *</label>
-                  <input {...register('lastName', { required: true })} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none" />
+                  <label htmlFor="cust-lastName" className="block text-sm font-medium mb-1">Last Name <span className="text-red-500">*</span></label>
+                  <input id="cust-lastName" {...register('lastName', { required: 'Last name is required' })}
+                    className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${formErrors.lastName ? 'border-red-400 bg-red-50' : ''}`} />
+                  {formErrors.lastName && <p className="mt-1 text-xs text-red-500">{formErrors.lastName.message}</p>}
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Phone</label>
-                <input {...register('phone')} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none" />
+                <label htmlFor="cust-phone" className="block text-sm font-medium mb-1">Phone</label>
+                <input id="cust-phone" {...register('phone')}
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Email</label>
-                <input {...register('email')} type="email" className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none" />
+                <label htmlFor="cust-email" className="block text-sm font-medium mb-1">Email</label>
+                <input id="cust-email" {...register('email', {
+                  pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'Enter a valid email' },
+                })} type="email"
+                  className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${formErrors.email ? 'border-red-400 bg-red-50' : ''}`} />
+                {formErrors.email && <p className="mt-1 text-xs text-red-500">{formErrors.email.message}</p>}
               </div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowCreate(false)}

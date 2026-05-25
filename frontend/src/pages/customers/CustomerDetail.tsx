@@ -8,6 +8,7 @@ import {
   TrendingUp, Award, Edit2, Trash2, Calendar, Hash, X, Check
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PermissionGuard from '../../components/PermissionGuard';
 import { useForm } from 'react-hook-form';
 
 const TIER_COLORS: Record<string, string> = {
@@ -130,14 +131,33 @@ export default function CustomerDetail() {
           <p className="text-gray-500 text-sm mt-0.5">Customer #{customer.code}</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => { setEditMode(true); reset(customer); }}
-            className="flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50">
-            <Edit2 className="h-4 w-4" /> Edit
-          </button>
-          <button onClick={() => { if (confirm('Delete this customer?')) deleteMutation.mutate(); }}
-            className="flex items-center gap-2 px-4 py-2 border border-red-200 text-red-600 rounded-xl text-sm hover:bg-red-50">
-            <Trash2 className="h-4 w-4" /> Delete
-          </button>
+          <PermissionGuard permission="customers.edit">
+            <button onClick={() => {
+              setEditMode(true);
+              reset({
+                firstName: customer.firstName ?? '',
+                lastName: customer.lastName ?? '',
+                phone: customer.phone ?? '',
+                email: customer.email ?? '',
+                address: customer.address ?? '',
+                city: customer.city ?? '',
+                notes: customer.notes ?? '',
+              });
+            }}
+              className="flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50">
+              <Edit2 className="h-4 w-4" /> Edit
+            </button>
+          </PermissionGuard>
+          <PermissionGuard permission="customers.delete">
+            <button
+              onClick={() => { if (window.confirm(`Delete ${customer.firstName} ${customer.lastName}? This cannot be undone.`)) deleteMutation.mutate(); }}
+              disabled={deleteMutation.isPending}
+              aria-label={`Delete customer ${customer.firstName} ${customer.lastName}`}
+              className="flex items-center gap-2 px-4 py-2 border border-red-200 text-red-600 rounded-xl text-sm hover:bg-red-50 disabled:opacity-40"
+            >
+              <Trash2 className="h-4 w-4" /> {deleteMutation.isPending ? 'Deleting…' : 'Delete'}
+            </button>
+          </PermissionGuard>
         </div>
       </div>
 
@@ -329,8 +349,14 @@ export default function CustomerDetail() {
 
       {/* Edit Modal */}
       {editMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          onClick={() => setEditMode(false)}
+        >
+          <div
+            className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto"
+            onClick={e => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold">Edit Customer</h2>
               <button onClick={() => setEditMode(false)} className="p-1.5 rounded-lg hover:bg-gray-100">
@@ -340,39 +366,39 @@ export default function CustomerDetail() {
             <form onSubmit={handleSubmit((d) => updateMutation.mutate(d))} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium mb-1">First Name</label>
-                  <input {...register('firstName', { required: true })} defaultValue={customer.firstName}
+                  <label className="block text-sm font-medium mb-1">First Name *</label>
+                  <input {...register('firstName')}
                     className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1">Last Name</label>
-                  <input {...register('lastName', { required: true })} defaultValue={customer.lastName}
+                  <label className="block text-sm font-medium mb-1">Last Name *</label>
+                  <input {...register('lastName')}
                     className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                 </div>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Phone</label>
-                <input {...register('phone')} defaultValue={customer.phone}
+                <input {...register('phone')}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Email</label>
-                <input {...register('email')} type="email" defaultValue={customer.email}
+                <input {...register('email')}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Address</label>
-                <input {...register('address')} defaultValue={customer.address}
+                <input {...register('address')}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">City</label>
-                <input {...register('city')} defaultValue={customer.city}
+                <input {...register('city')}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Notes</label>
-                <textarea {...register('notes')} defaultValue={customer.notes} rows={2}
+                <textarea {...register('notes')} rows={2}
                   className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
               <div className="flex gap-3 pt-2">
