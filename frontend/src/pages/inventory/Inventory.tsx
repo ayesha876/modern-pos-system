@@ -5,8 +5,10 @@ import { formatCurrency, formatDate } from '../../lib/utils';
 import { useDebounce } from '../../hooks/useDebounce';
 import { Package, Plus, ArrowUpDown, AlertTriangle, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PermissionGuard from '../../components/PermissionGuard';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 
 const adjustSchema = z.object({
   productId: z.string(),
@@ -40,7 +42,10 @@ export default function Inventory() {
     queryFn: () => api.get('/products', { params: { limit: 200 } }),
   });
 
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<AdjustForm>();
+  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<AdjustForm>({
+    resolver: zodResolver(adjustSchema),
+    defaultValues: { type: 'STOCK_IN' },
+  });
 
   const adjustMutation = useMutation({
     mutationFn: (data: AdjustForm) => api.post('/inventory/adjust', data),
@@ -65,12 +70,14 @@ export default function Inventory() {
           <h1 className="text-2xl font-bold text-gray-900">Inventory</h1>
           <p className="text-gray-500 text-sm mt-1">Stock levels across all warehouses</p>
         </div>
-        <button
-          onClick={() => setShowAdjust(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700"
-        >
-          <ArrowUpDown className="h-4 w-4" /> Adjust Stock
-        </button>
+        <PermissionGuard permission="inventory.adjust_stock">
+          <button
+            onClick={() => setShowAdjust(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700"
+          >
+            <ArrowUpDown className="h-4 w-4" /> Adjust Stock
+          </button>
+        </PermissionGuard>
       </div>
 
       {/* Search */}
@@ -160,31 +167,38 @@ export default function Inventory() {
 
       {/* Adjust Stock Modal */}
       {showAdjust && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
-            <h2 className="text-xl font-bold mb-4">Adjust Stock</h2>
+        <div className="modal-backdrop" onClick={() => { setShowAdjust(false); reset(); }}>
+          <div className="modal-card bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-xl font-bold text-gray-900">Adjust Stock</h2>
+              <button type="button" onClick={() => { setShowAdjust(false); reset(); }} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400">
+                ✕
+              </button>
+            </div>
             <form onSubmit={handleSubmit((d) => adjustMutation.mutate(d))} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">Product</label>
-                <select {...register('productId', { required: true })} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <label className="block text-sm font-medium mb-1">Product <span className="text-red-500">*</span></label>
+                <select {...register('productId')} className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${errors.productId ? 'border-red-400' : ''}`}>
                   <option value="">Select product</option>
                   {products.map((p: { id: string; name: string; sku: string }) => (
                     <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
                   ))}
                 </select>
+                {errors.productId && <p className="mt-1 text-xs text-red-500">Product is required</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Warehouse</label>
-                <select {...register('warehouseId', { required: true })} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <label className="block text-sm font-medium mb-1">Warehouse <span className="text-red-500">*</span></label>
+                <select {...register('warehouseId')} className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${errors.warehouseId ? 'border-red-400' : ''}`}>
                   <option value="">Select warehouse</option>
                   {warehouses.map((w: { id: string; name: string }) => (
                     <option key={w.id} value={w.id}>{w.name}</option>
                   ))}
                 </select>
+                {errors.warehouseId && <p className="mt-1 text-xs text-red-500">Warehouse is required</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Type</label>
-                <select {...register('type')} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none">
+                <label className="block text-sm font-medium mb-1">Adjustment Type</label>
+                <select {...register('type')} className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                   <option value="STOCK_IN">Stock In</option>
                   <option value="STOCK_OUT">Stock Out</option>
                   <option value="ADJUSTMENT">Adjustment</option>
@@ -193,21 +207,22 @@ export default function Inventory() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Quantity</label>
-                <input {...register('quantity')} type="number" min="1"
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none" />
+                <label className="block text-sm font-medium mb-1">Quantity <span className="text-red-500">*</span></label>
+                <input {...register('quantity')} type="number" min="1" placeholder="0"
+                  className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${errors.quantity ? 'border-red-400' : ''}`} />
+                {errors.quantity && <p className="mt-1 text-xs text-red-500">{errors.quantity.message}</p>}
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Notes</label>
-                <textarea {...register('notes')} rows={2}
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none" />
+                <textarea {...register('notes')} rows={2} placeholder="Optional reason..."
+                  className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
               </div>
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowAdjust(false)}
-                  className="flex-1 py-2.5 border rounded-xl text-sm hover:bg-gray-50">Cancel</button>
-                <button type="submit" disabled={isSubmitting}
-                  className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700 disabled:opacity-60">
-                  Apply
+                <button type="button" onClick={() => { setShowAdjust(false); reset(); }}
+                  className="flex-1 py-2.5 border rounded-xl text-sm hover:bg-gray-50 transition-colors">Cancel</button>
+                <button type="submit" disabled={isSubmitting || adjustMutation.isPending}
+                  className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700 disabled:opacity-60 transition-colors">
+                  {adjustMutation.isPending ? 'Applying…' : 'Apply Adjustment'}
                 </button>
               </div>
             </form>

@@ -21,10 +21,19 @@ export const getInventory = async (req: Request, res: Response) => {
         ],
       },
     }),
-    ...(lowStock === 'true' && {
-      quantity: { lte: prisma.inventory.fields.quantity },
-    }),
+    // lowStock handled separately via raw SQL (cross-field comparison: quantity <= product.minStock)
   };
+
+  // For lowStock filter: use raw SQL to compare inventory.quantity <= products.min_stock
+  if (lowStock === 'true') {
+    const lowStockRows = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT i.id FROM inventory i
+      JOIN products p ON i.product_id = p.id
+      WHERE i.store_id = ${req.user!.storeId}
+      AND i.quantity <= p.min_stock
+    `;
+    where.id = { in: lowStockRows.map((r) => r.id) };
+  }
 
   const [items, total] = await Promise.all([
     prisma.inventory.findMany({
@@ -51,8 +60,8 @@ export const adjustStock = async (req: Request, res: Response) => {
     variantId: z.string().optional(),
     warehouseId: z.string(),
     type: z.enum(['STOCK_IN', 'STOCK_OUT', 'ADJUSTMENT', 'DAMAGE', 'EXPIRED']),
-    quantity: z.number().int().positive(),
-    costPrice: z.number().optional(),
+    quantity: z.number({ coerce: true }).int().positive(),
+    costPrice: z.number({ coerce: true }).optional(),
     reference: z.string().optional(),
     notes: z.string().optional(),
   });

@@ -73,7 +73,7 @@ export const createSale = async (req: Request, res: Response) => {
       discountRate: item.discountRate,
       taxRate: Number(product.taxRate),
       taxAmount: taxAmt,
-      totalAmount: taxableAmt + taxAmt,
+      totalAmount: taxableAmt,
       notes: item.notes,
     };
   });
@@ -81,9 +81,22 @@ export const createSale = async (req: Request, res: Response) => {
   const subtotal = saleItems.reduce((s, i) => s + i.totalAmount, 0);
   const overallDisc = data.discountAmount || (subtotal * data.discountRate) / 100;
   const taxAmt = saleItems.reduce((s, i) => s + i.taxAmount, 0);
-  const totalAmount = subtotal - overallDisc + data.serviceCharge;
+  const totalAmount = subtotal - overallDisc + taxAmt + data.serviceCharge;
   const paidAmount = data.payments.reduce((s, p) => s + p.amount, 0);
   const changeAmount = Math.max(0, paidAmount - totalAmount);
+
+  // BUG-09: payments must fully cover total for completed sales
+  if (data.status === 'COMPLETED' && paidAmount < totalAmount - 0.001) {
+    throw new AppError(`Payment of ${paidAmount.toFixed(2)} is insufficient for total of ${totalAmount.toFixed(2)}`, 400);
+  }
+
+  // BUG-02: validate loyalty points balance before use
+  if (data.loyaltyPointsUsed > 0 && data.customerId) {
+    const cust = await prisma.customer.findUnique({ where: { id: data.customerId } });
+    if (!cust || cust.loyaltyPoints < data.loyaltyPointsUsed) {
+      throw new AppError('Insufficient loyalty points', 400);
+    }
+  }
 
   const receiptNo = generateReceiptNo(store.code);
 
@@ -149,23 +162,38 @@ export const createSale = async (req: Request, res: Response) => {
       }
 
       if (data.customerId) {
-        const points = Math.floor(totalAmount / 10);
+        const pointsEarned = Math.floor(totalAmount / 10);
+        const netPointChange = pointsEarned - data.loyaltyPointsUsed;
+
         await tx.customer.update({
           where: { id: data.customerId },
           data: {
-            loyaltyPoints: { increment: points - data.loyaltyPointsUsed },
+            loyaltyPoints: { increment: netPointChange },
             totalPurchases: { increment: totalAmount },
             totalOrders: { increment: 1 },
           },
         });
 
-        if (points > 0) {
+        if (pointsEarned > 0) {
           await tx.loyaltyHistory.create({
             data: {
               customerId: data.customerId,
-              points,
+              points: pointsEarned,
               type: 'EARNED',
               description: `Sale ${receiptNo}`,
+              saleId: newSale.id,
+            },
+          });
+        }
+
+        // BUG-15: record points redeemed in loyalty history
+        if (data.loyaltyPointsUsed > 0) {
+          await tx.loyaltyHistory.create({
+            data: {
+              customerId: data.customerId,
+              points: -data.loyaltyPointsUsed,
+              type: 'REDEEMED',
+              description: `Points redeemed on sale ${receiptNo}`,
               saleId: newSale.id,
             },
           });
@@ -186,7 +214,6 @@ export const getSales = async (req: Request, res: Response) => {
   const where: Record<string, unknown> = {
     storeId: req.user!.storeId,
     ...(status && { status }),
-    ...(cashierId && { cashierId }),
     ...(customerId && { customerId }),
     ...(dateFrom || dateTo
       ? {
@@ -197,6 +224,13 @@ export const getSales = async (req: Request, res: Response) => {
         }
       : {}),
   };
+
+  // API-03: CASHIER role can only see their own sales
+  if (req.user!.role === 'CASHIER') {
+    where.cashierId = req.user!.id;
+  } else if (cashierId) {
+    where.cashierId = cashierId;
+  }
 
   const [sales, total] = await Promise.all([
     prisma.sale.findMany({
@@ -242,15 +276,34 @@ export const voidSale = async (req: Request, res: Response) => {
   await prisma.$transaction(async (tx) => {
     await tx.sale.update({ where: { id: sale.id }, data: { status: 'VOIDED' } });
 
-    for (const item of sale.items) {
-      const inv = await tx.inventory.findFirst({
-        where: { productId: item.productId, storeId: req.user!.storeId },
-      });
-      if (inv) {
-        await tx.inventory.update({
-          where: { id: inv.id },
-          data: { quantity: { increment: Number(item.quantity) } },
+    // BUG-01: only restore stock for COMPLETED sales — HELD sales never deducted stock
+    if (sale.status === 'COMPLETED') {
+      for (const item of sale.items) {
+        const inv = await tx.inventory.findFirst({
+          where: { productId: item.productId, storeId: req.user!.storeId },
         });
+        if (inv) {
+          const newQty = inv.quantity + Number(item.quantity);
+          await tx.inventory.update({
+            where: { id: inv.id },
+            data: { quantity: newQty },
+          });
+
+          // BUG-07: create stock movement record for the reversal
+          await tx.stockMovement.create({
+            data: {
+              storeId: req.user!.storeId,
+              productId: item.productId,
+              warehouseId: inv.warehouseId,
+              type: 'STOCK_IN',
+              quantity: Number(item.quantity),
+              balanceQty: newQty,
+              reference: `VOID-${sale.receiptNo}`,
+              notes: `Voided sale ${sale.receiptNo}`,
+              createdBy: req.user!.id,
+            },
+          });
+        }
       }
     }
   });
@@ -276,9 +329,10 @@ export const refundSale = async (req: Request, res: Response) => {
     const saleItem = sale.items.find((si) => si.id === ri.saleItemId);
     if (!saleItem) throw new AppError(`Sale item ${ri.saleItemId} not found`, 404);
     if (ri.quantity > Number(saleItem.quantity)) throw new AppError('Refund quantity exceeds sold quantity', 400);
-    const amount = (Number(saleItem.unitPrice) - Number(saleItem.discountAmount) / Number(saleItem.quantity)) * ri.quantity;
+    const unitNet = Number(saleItem.unitPrice) - Number(saleItem.discountAmount) / Number(saleItem.quantity);
+    const amount = unitNet * ri.quantity;
     refundTotal += amount;
-    return { ...ri, productId: saleItem.productId, amount };
+    return { ...ri, productId: saleItem.productId, amount, totalQty: Number(saleItem.quantity) };
   });
 
   const receiptNo = generateReceiptNo('REF');
@@ -316,9 +370,14 @@ export const refundSale = async (req: Request, res: Response) => {
       }
     }
 
+    // BUG-03: check quantities, not just line count, to determine full vs partial refund
+    const isFullRefund = refundItems.every(
+      (ri) => ri.quantity === ri.totalQty
+    ) && refundItems.length === sale.items.length;
+
     await tx.sale.update({
       where: { id: sale.id },
-      data: { status: refundItems.length === sale.items.length ? 'REFUNDED' : 'PARTIAL_REFUND' },
+      data: { status: isFullRefund ? 'REFUNDED' : 'PARTIAL_REFUND' },
     });
   });
 

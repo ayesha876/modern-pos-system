@@ -4,8 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import { api, apiError } from '../../lib/api';
 import { formatCurrency, formatDate } from '../../lib/utils';
 import { useDebounce } from '../../hooks/useDebounce';
-import { Plus, Search, Edit, Trash2, Package, Download, Upload, Barcode } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Package, Barcode, Archive, ArchiveRestore } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PermissionGuard from '../../components/PermissionGuard';
+import ExportButton from '../../components/ExportButton';
+import ImportButton from '../../components/ImportButton';
+import type { ImportRow } from '../../utils/importUtils';
 
 interface Product {
   id: string; name: string; sku: string; barcode: string;
@@ -22,11 +26,22 @@ export default function Products() {
   const [page, setPage] = useState(1);
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const debouncedSearch = useDebounce(search, 300);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['products', page, debouncedSearch, categoryId, status],
-    queryFn: () => api.get('/products', { params: { page, limit: 20, search: debouncedSearch, categoryId, status } }),
+    queryKey: ['products', page, debouncedSearch, categoryId, status, showArchived],
+    queryFn: () => api.get('/products', {
+      params: {
+        page, limit: 20,
+        search: debouncedSearch,
+        categoryId,
+        status,
+        showArchived: showArchived ? 'true' : undefined,
+      },
+    }),
   });
 
   const { data: catData } = useQuery({
@@ -35,8 +50,35 @@ export default function Products() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.delete(`/products/${id}`),
-    onSuccess: () => { toast.success('Product deleted'); qc.invalidateQueries({ queryKey: ['products'] }); },
+    mutationFn: ({ id }: { id: string; name: string }) => api.delete(`/products/${id}`),
+    onSuccess: (_, { name }) => {
+      toast.success(`${name} has been permanently deleted.`);
+      qc.invalidateQueries({ queryKey: ['products'] });
+      setDeleteTarget(null);
+      setDeleteError('');
+    },
+    onError: (err) => {
+      setDeleteError(apiError(err));
+    },
+  });
+
+  const archiveMutation = useMutation({
+    mutationFn: ({ id }: { id: string; name: string }) => api.patch(`/products/${id}/archive`),
+    onSuccess: (_, { name }) => {
+      toast.success(`${name} has been archived.`);
+      qc.invalidateQueries({ queryKey: ['products'] });
+      setDeleteTarget(null);
+      setDeleteError('');
+    },
+    onError: (err) => toast.error(apiError(err)),
+  });
+
+  const unarchiveMutation = useMutation({
+    mutationFn: (id: string) => api.patch(`/products/${id}/unarchive`),
+    onSuccess: () => {
+      toast.success('Product restored to active.');
+      qc.invalidateQueries({ queryKey: ['products'] });
+    },
     onError: (err) => toast.error(apiError(err)),
   });
 
@@ -44,11 +86,28 @@ export default function Products() {
   const meta = data?.data?.meta;
   const categories = catData?.data?.data || [];
 
-  const handleExport = async () => {
-    const link = document.createElement('a');
-    link.href = '/api/v1/reports/export/inventory/excel';
-    link.download = 'products.xlsx';
-    link.click();
+  const handleImport = async (rows: ImportRow[]) => {
+    const res = await api.post('/products/bulk-import', rows);
+    const { imported, failed } = res.data?.data ?? {};
+    toast.success(`Imported ${imported} products${failed ? `, ${failed} failed` : ''}`);
+    qc.invalidateQueries({ queryKey: ['products'] });
+  };
+
+  const openDeleteModal = (product: Product) => {
+    setDeleteTarget(product);
+    setDeleteError('');
+  };
+
+  const closeDeleteModal = () => {
+    setDeleteTarget(null);
+    setDeleteError('');
+  };
+
+  const statusBadgeClass = (s: string) => {
+    if (s === 'ACTIVE') return 'bg-green-100 text-green-800';
+    if (s === 'ARCHIVED') return 'bg-amber-100 text-amber-800';
+    if (s === 'INACTIVE') return 'bg-gray-100 text-gray-700';
+    return 'bg-red-100 text-red-800';
   };
 
   return (
@@ -59,23 +118,29 @@ export default function Products() {
           <p className="text-gray-500 text-sm mt-1">{meta?.total || 0} products in catalog</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50">
-            <Download className="h-4 w-4" /> Export
-          </button>
-          <button className="flex items-center gap-2 px-4 py-2 border rounded-xl text-sm hover:bg-gray-50">
-            <Upload className="h-4 w-4" /> Import
-          </button>
-          <button
-            onClick={() => navigate('/products/new')}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700"
-          >
-            <Plus className="h-4 w-4" /> Add Product
-          </button>
+          <PermissionGuard permission="reports.export">
+            <ExportButton endpoint="/products/export" filename="products" />
+          </PermissionGuard>
+          <PermissionGuard permission="products.import">
+            <ImportButton
+              onImport={handleImport}
+              requiredFields={['Name']}
+              entityName="products"
+            />
+          </PermissionGuard>
+          <PermissionGuard permission="products.create">
+            <button
+              onClick={() => navigate('/products/new')}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" /> Add Product
+            </button>
+          </PermissionGuard>
         </div>
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-xl border p-4 mb-6 flex flex-wrap gap-3">
+      <div className="bg-white rounded-xl border p-4 mb-6 flex flex-wrap gap-3 items-center">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input
@@ -103,8 +168,17 @@ export default function Products() {
           <option value="">All Status</option>
           <option value="ACTIVE">Active</option>
           <option value="INACTIVE">Inactive</option>
-          <option value="DISCONTINUED">Discontinued</option>
+          <option value="ARCHIVED">Archived</option>
         </select>
+        <button
+          onClick={() => { setShowArchived(v => !v); setPage(1); }}
+          className={`flex items-center gap-2 px-3 py-2 border rounded-lg text-sm transition-colors ${
+            showArchived ? 'bg-amber-50 border-amber-300 text-amber-700' : 'hover:bg-gray-50 text-gray-600'
+          }`}
+        >
+          <Archive className="h-4 w-4" />
+          {showArchived ? 'Hiding Archived' : 'Show Archived'}
+        </button>
       </div>
 
       {/* Table */}
@@ -128,8 +202,9 @@ export default function Products() {
               ))
               : products.map((product) => {
                 const stock = product.inventory?.reduce((s, i) => s + i.quantity, 0) || 0;
+                const isArchived = product.status === 'ARCHIVED';
                 return (
-                  <tr key={product.id} className="hover:bg-gray-50">
+                  <tr key={product.id} className={`hover:bg-gray-50 ${isArchived ? 'opacity-60' : ''}`}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0">
@@ -163,29 +238,51 @@ export default function Products() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full
-                        ${product.status === 'ACTIVE' ? 'bg-green-100 text-green-800' :
-                          product.status === 'INACTIVE' ? 'bg-gray-100 text-gray-700' :
-                          'bg-red-100 text-red-800'}`}>
+                      <span className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${statusBadgeClass(product.status)}`}>
                         {product.status}
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-2 justify-end">
-                        <button
-                          onClick={() => navigate(`/products/${product.id}/edit`)}
-                          className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
-                        >
-                          <Edit className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (confirm('Delete this product?')) deleteMutation.mutate(product.id);
-                          }}
-                          className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                      <div className="flex items-center gap-1 justify-end">
+                        <PermissionGuard permission="products.edit">
+                          <button
+                            onClick={() => navigate(`/products/${product.id}/edit`)}
+                            className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500"
+                            title="Edit"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </button>
+                        </PermissionGuard>
+                        <PermissionGuard permission="products.delete">
+                          {isArchived ? (
+                            <button
+                              onClick={() => unarchiveMutation.mutate(product.id)}
+                              disabled={unarchiveMutation.isPending}
+                              className="p-1.5 rounded-lg hover:bg-green-50 text-gray-400 hover:text-green-600 disabled:opacity-50"
+                              title="Restore"
+                            >
+                              <ArchiveRestore className="h-4 w-4" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => archiveMutation.mutate({ id: product.id, name: product.name })}
+                              disabled={archiveMutation.isPending}
+                              className="p-1.5 rounded-lg hover:bg-amber-50 text-gray-400 hover:text-amber-600 disabled:opacity-50"
+                              title="Archive"
+                            >
+                              <Archive className="h-4 w-4" />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => openDeleteModal(product)}
+                            disabled={deleteMutation.isPending}
+                            aria-label={`Delete ${product.name}`}
+                            className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 disabled:opacity-50"
+                            title="Delete permanently"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </PermissionGuard>
                       </div>
                     </td>
                   </tr>
@@ -209,6 +306,49 @@ export default function Products() {
           </div>
         )}
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4 shadow-xl">
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">Permanently Delete Product?</h2>
+            <p className="text-sm text-gray-600 mb-4">
+              Are you sure you want to permanently delete <strong>{deleteTarget.name}</strong>?
+              This will also delete all stock and inventory records for this product.
+              This action cannot be undone.
+            </p>
+            {deleteError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                {deleteError}
+              </div>
+            )}
+            <div className="flex gap-3 justify-end flex-wrap">
+              <button
+                onClick={closeDeleteModal}
+                className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              {deleteError && (
+                <button
+                  onClick={() => archiveMutation.mutate({ id: deleteTarget.id, name: deleteTarget.name })}
+                  disabled={archiveMutation.isPending}
+                  className="px-4 py-2 border border-amber-300 bg-amber-50 text-amber-700 rounded-lg text-sm hover:bg-amber-100 disabled:opacity-50"
+                >
+                  {archiveMutation.isPending ? 'Archiving...' : 'Archive Instead'}
+                </button>
+              )}
+              <button
+                onClick={() => deleteMutation.mutate({ id: deleteTarget.id, name: deleteTarget.name })}
+                disabled={deleteMutation.isPending}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleteMutation.isPending ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

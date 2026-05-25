@@ -5,7 +5,9 @@ import { formatCurrency, formatDate } from '../../lib/utils';
 import { useDebounce } from '../../hooks/useDebounce';
 import { Plus, Search, Edit2, Trash2, Truck, Phone, Mail, Globe, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import PermissionGuard from '../../components/PermissionGuard';
 import { useForm } from 'react-hook-form';
+import ExportButton from '../../components/ExportButton';
 
 interface Supplier {
   id: string; code: string; name: string; contactPerson: string;
@@ -72,10 +74,17 @@ export default function Suppliers() {
           <h1 className="text-2xl font-bold text-gray-900">Suppliers</h1>
           <p className="text-gray-500 text-sm mt-1">{meta?.total || 0} suppliers</p>
         </div>
-        <button onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">
-          <Plus className="h-4 w-4" /> Add Supplier
-        </button>
+        <div className="flex gap-2">
+          <PermissionGuard permission="suppliers.export">
+            <ExportButton endpoint="/suppliers/export" filename="suppliers" />
+          </PermissionGuard>
+          <PermissionGuard permission="suppliers.create">
+            <button onClick={openCreate}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm hover:bg-indigo-700">
+              <Plus className="h-4 w-4" /> Add Supplier
+            </button>
+          </PermissionGuard>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border p-4 mb-6">
@@ -137,14 +146,21 @@ export default function Suppliers() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1 justify-end">
-                      <button onClick={() => openEdit(s)}
-                        className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500">
-                        <Edit2 className="h-4 w-4" />
-                      </button>
-                      <button onClick={() => { if (confirm('Delete this supplier?')) deleteMutation.mutate(s.id); }}
-                        className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <PermissionGuard permission="suppliers.edit">
+                        <button onClick={() => openEdit(s)}
+                          className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500">
+                          <Edit2 className="h-4 w-4" />
+                        </button>
+                      </PermissionGuard>
+                      <PermissionGuard permission="suppliers.delete">
+                        <button
+                          onClick={() => { if (confirm(`Delete supplier "${s.name}"? This cannot be undone.`)) deleteMutation.mutate(s.id); }}
+                          disabled={deleteMutation.isPending}
+                          aria-label={`Delete supplier ${s.name}`}
+                          className="p-1.5 rounded-lg hover:bg-red-50 text-gray-400 hover:text-red-500 disabled:opacity-50">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </PermissionGuard>
                     </div>
                   </td>
                 </tr>
@@ -174,8 +190,8 @@ export default function Suppliers() {
 
       {/* Add / Edit Modal */}
       {modal !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="modal-backdrop" onClick={closeModal}>
+          <div className="modal-card bg-white rounded-2xl p-6 w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-xl font-bold">{modal === 'create' ? 'Add Supplier' : 'Edit Supplier'}</h2>
               <button onClick={closeModal} className="p-1.5 rounded-lg hover:bg-gray-100">
