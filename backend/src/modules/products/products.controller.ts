@@ -185,31 +185,33 @@ export const updateProduct = async (req: Request, res: Response) => {
 export const deleteProduct = async (req: Request, res: Response) => {
   const product = await prisma.product.findFirst({
     where: { id: req.params.id, storeId: req.user!.storeId },
+    include: { variants: { select: { id: true } } },
   });
   if (!product) throw new AppError('Product not found', 404);
 
-  const salesCount = await prisma.saleItem.count({ where: { productId: req.params.id } });
-  if (salesCount > 0) {
-    throw new AppError(
-      `Cannot delete "${product.name}" because it appears in ${salesCount} completed sale${salesCount === 1 ? '' : 's'}. Sales history must be preserved. You can archive this product instead.`,
-      409
-    );
-  }
+  const variantIds = product.variants.map((v) => v.id);
 
-  try {
-    await prisma.$transaction(async (tx) => {
-      await tx.inventory.deleteMany({ where: { productId: req.params.id } });
-      await tx.stockMovement.deleteMany({ where: { productId: req.params.id } });
-      await tx.purchaseOrderItem.deleteMany({ where: { productId: req.params.id } });
-      await tx.product.delete({ where: { id: req.params.id } });
+  await prisma.$transaction(async (tx) => {
+    // Null out product references in sale items.
+    // Snapshot fields (productName, sku, unitPrice, etc.) are preserved on the row
+    // so receipts and reports remain correct after deletion.
+    await tx.saleItem.updateMany({
+      where: { productId: req.params.id },
+      data: { productId: null, variantId: null },
     });
-  } catch (err: unknown) {
-    const e = err as { code?: string; message?: string };
-    if (e.code === 'P2003' || (e.message && (e.message.includes('foreign key') || e.message.includes('constraint')))) {
-      throw new AppError('Cannot delete this product because it is referenced in existing records.', 409);
+    // Also null out any sale items that reference variants of this product directly
+    // (handles cases where productId was already null but variantId still points here)
+    if (variantIds.length > 0) {
+      await tx.saleItem.updateMany({
+        where: { variantId: { in: variantIds } },
+        data: { variantId: null },
+      });
     }
-    throw err;
-  }
+    await tx.inventory.deleteMany({ where: { productId: req.params.id } });
+    await tx.stockMovement.deleteMany({ where: { productId: req.params.id } });
+    await tx.purchaseOrderItem.deleteMany({ where: { productId: req.params.id } });
+    await tx.product.delete({ where: { id: req.params.id } });
+  });
 
   return sendSuccess(res, null, `${product.name} has been permanently deleted.`);
 };

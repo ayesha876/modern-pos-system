@@ -54,12 +54,9 @@ export default function Products() {
     onSuccess: (_, { name }) => {
       toast.success(`${name} has been permanently deleted.`);
       qc.invalidateQueries({ queryKey: ['products'] });
-      setDeleteTarget(null);
-      setDeleteError('');
+      closeDeleteModal();
     },
-    onError: (err) => {
-      setDeleteError(apiError(err));
-    },
+    onError: (err) => setDeleteError(apiError(err)),
   });
 
   const archiveMutation = useMutation({
@@ -307,45 +304,55 @@ export default function Products() {
         )}
       </div>
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Modal — step 1: initial confirm, step 2: choice when sales history exists */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4 shadow-xl">
-            <h2 className="text-lg font-semibold text-gray-900 mb-2">Permanently Delete Product?</h2>
-            <p className="text-sm text-gray-600 mb-4">
-              Are you sure you want to permanently delete <strong>{deleteTarget.name}</strong>?
-              This will also delete all stock and inventory records for this product.
-              This action cannot be undone.
-            </p>
-            {deleteError && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-                {deleteError}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-xl w-full max-w-md shadow-xl overflow-hidden">
+
+            {/* Header */}
+            <div className="flex items-center gap-3 px-6 pt-5 pb-4 border-b">
+              <div className="h-10 w-10 rounded-full bg-red-50 flex items-center justify-center flex-shrink-0">
+                <Trash2 className="h-5 w-5 text-red-500" />
               </div>
-            )}
-            <div className="flex gap-3 justify-end flex-wrap">
+              <div>
+                <h2 className="text-base font-semibold text-gray-900">Delete Product?</h2>
+                <p className="text-xs text-gray-400 truncate max-w-[260px]">{deleteTarget.name}</p>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="px-6 py-4">
+              <p className="text-sm text-gray-600 leading-relaxed">
+                Are you sure you want to permanently delete{' '}
+                <strong className="text-gray-800">{deleteTarget.name}</strong>?
+                This will remove all stock and inventory records. Sale history is preserved with a product snapshot. This action cannot be undone.
+              </p>
+
+              {deleteError && (
+                <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                  {deleteError}
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between px-6 py-3 bg-gray-50 border-t">
               <button
                 onClick={closeDeleteModal}
-                className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50"
+                disabled={deleteMutation.isPending || archiveMutation.isPending}
+                className="px-4 py-2 border rounded-lg text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-50"
               >
                 Cancel
               </button>
-              {deleteError && (
-                <button
-                  onClick={() => archiveMutation.mutate({ id: deleteTarget.id, name: deleteTarget.name })}
-                  disabled={archiveMutation.isPending}
-                  className="px-4 py-2 border border-amber-300 bg-amber-50 text-amber-700 rounded-lg text-sm hover:bg-amber-100 disabled:opacity-50"
-                >
-                  {archiveMutation.isPending ? 'Archiving...' : 'Archive Instead'}
-                </button>
-              )}
               <button
                 onClick={() => deleteMutation.mutate({ id: deleteTarget.id, name: deleteTarget.name })}
                 disabled={deleteMutation.isPending}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm hover:bg-red-700 disabled:opacity-50"
+                className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50"
               >
-                {deleteMutation.isPending ? 'Deleting...' : 'Delete Permanently'}
+                {deleteMutation.isPending ? 'Deleting...' : 'Delete Product'}
               </button>
             </div>
+
           </div>
         </div>
       )}

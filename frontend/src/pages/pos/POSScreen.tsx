@@ -18,6 +18,109 @@ import { useSettingsStore } from '../../store/settingsStore';
 import useBillingKeyboard from '../../hooks/useBillingKeyboard';
 import ShortcutHelpPanel from '../../components/ShortcutHelpPanel';
 
+declare global {
+  interface Window {
+    electron?: {
+      platform: string;
+      isDesktop: boolean;
+      printReceipt?: (html: string) => Promise<{ success: boolean; reason?: string }>;
+    };
+  }
+}
+
+// ─── Receipt HTML builder ─────────────────────────────────────────────────────
+// Generates a fully self-contained HTML document (no external CSS) suitable for
+// printing in a hidden Electron BrowserWindow via a temp file.
+
+function buildReceiptHtml(
+  receipt: import('../../components/ReceiptPrint').ReceiptData,
+  opts: { storeName?: string; storeAddress?: string; storePhone?: string; currency?: string }
+): string {
+  const { storeName = 'POS Store', storeAddress, storePhone, currency = 'USD' } = opts;
+
+  const date = new Date(receipt.createdAt);
+  const dateStr = date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+  const locale = currency === 'PKR' ? 'en-PK' : 'en-US';
+  const fmt = (n: number) =>
+    new Intl.NumberFormat(locale, { style: 'currency', currency }).format(n);
+
+  const row = (label: string, value: string, bold = false) =>
+    `<div style="display:flex;justify-content:space-between${bold ? ';font-weight:bold;font-size:13px' : ''}">
+      <span>${label}</span><span>${value}</span></div>`;
+
+  const divider = `<div style="border-top:1px dashed #000;margin:6px 0"></div>`;
+
+  const itemRows = receipt.items.map((item) => `
+    <div style="margin-bottom:6px">
+      <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${item.productName}</div>
+      <div style="display:flex;justify-content:space-between;padding-left:8px">
+        <span>${item.quantity} &times; ${fmt(item.unitPrice)}</span>
+        <span>${fmt(item.totalAmount)}</span>
+      </div>
+      ${item.discountAmount > 0
+        ? `<div style="display:flex;justify-content:space-between;padding-left:8px;color:#555">
+             <span>Discount</span><span>-${fmt(item.discountAmount)}</span></div>`
+        : ''}
+    </div>`).join('');
+
+  const paymentRows = receipt.payments.map((p) =>
+    row(p.method.replace(/_/g, ' '), fmt(p.amount))
+  ).join('');
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Receipt ${receipt.receiptNo}</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Courier New',Courier,monospace;font-size:12px;color:#000;background:#fff;width:80mm;padding:4mm 3mm}
+    @page{size:80mm auto;margin:0}
+  </style>
+</head>
+<body>
+  <div style="text-align:center;margin-bottom:8px">
+    <div style="font-size:14px;font-weight:bold;text-transform:uppercase;letter-spacing:1px">${storeName}</div>
+    ${storeAddress ? `<div>${storeAddress}</div>` : ''}
+    ${storePhone   ? `<div>${storePhone}</div>`   : ''}
+  </div>
+  ${divider}
+  <div style="margin-bottom:6px">
+    ${row('Receipt #', `<strong>${receipt.receiptNo}</strong>`)}
+    ${row('Date', `${dateStr} ${timeStr}`)}
+    ${row('Cashier', `${receipt.cashier.firstName} ${receipt.cashier.lastName}`)}
+    ${receipt.customer ? row('Customer', `${receipt.customer.firstName} ${receipt.customer.lastName}`) : ''}
+  </div>
+  ${divider}
+  <div style="margin-bottom:6px">${itemRows}</div>
+  ${divider}
+  <div style="margin-bottom:6px">
+    ${row('Subtotal', fmt(receipt.subtotal))}
+    ${receipt.discountAmount > 0 ? row('Discount', `-${fmt(receipt.discountAmount)}`) : ''}
+    ${receipt.taxAmount      > 0 ? row('Tax',      fmt(receipt.taxAmount))            : ''}
+    ${receipt.serviceCharge  > 0 ? row('Service Charge', fmt(receipt.serviceCharge)) : ''}
+    <div style="border-top:1px solid #000;margin-top:4px;padding-top:4px">
+      ${row('TOTAL', fmt(receipt.totalAmount), true)}
+    </div>
+  </div>
+  <div style="margin-bottom:6px">
+    ${paymentRows}
+    ${receipt.changeAmount > 0 ? row('Change', fmt(receipt.changeAmount)) : ''}
+  </div>
+  ${receipt.notes ? `${divider}<div style="font-style:italic;font-size:11px">${receipt.notes}</div>` : ''}
+  ${divider}
+  <div style="text-align:center;font-size:11px">
+    <div>Thank you for your purchase!</div>
+    <div style="margin-top:4px">Items sold are non-refundable</div>
+    <div style="margin-top:8px;color:#666">*** END OF RECEIPT ***</div>
+  </div>
+  <br><br>
+</body>
+</html>`;
+}
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface Product {
@@ -195,7 +298,7 @@ const HeldSalesModal = ({
 // ─── Main POS Screen ──────────────────────────────────────────────────────────
 
 export default function POSScreen() {
-  const { storeName, storeAddress, storePhone } = useSettingsStore();
+  const { storeName, storeAddress, storePhone, currency } = useSettingsStore();
   const [search, setSearch] = useState('');
   const [barcodeInput, setBarcodeInput] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -215,7 +318,22 @@ export default function POSScreen() {
 
   const cart = useCartStore();
 
-  const handlePrint = useReactToPrint({ content: () => receiptRef.current });
+  // Browser fallback: react-to-print iframe approach
+  const browserPrint = useReactToPrint({ content: () => receiptRef.current });
+
+  // receiptData param lets callers pass the sale directly (avoids stale
+  // closure bug on first billing where lastReceipt state hasn't updated yet)
+  const handlePrint = useCallback((receiptData?: ReceiptData | null) => {
+    const data = receiptData ?? lastReceipt;
+    if (!data) return;
+
+    if (window.electron?.isDesktop && window.electron?.printReceipt) {
+      const html = buildReceiptHtml(data, { storeName, storeAddress: storeAddress ?? undefined, storePhone: storePhone ?? undefined, currency });
+      window.electron.printReceipt(html).catch(() => {});
+    } else {
+      browserPrint();
+    }
+  }, [lastReceipt, storeName, storeAddress, storePhone, currency, browserPrint]);
 
   // ─── Keyboard barcode scanner (hardware scanner buffer) ───────────────────
   const barcodeBuffer = useRef('');
@@ -269,6 +387,15 @@ export default function POSScreen() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [processBarcode]);
+
+  // Route Ctrl+P from the main Electron window to our custom receipt preview.
+  // main.js intercepts Ctrl+P via before-input-event and fires this custom event
+  // so the OS-level shortcut never reaches Chromium's broken print dialog.
+  useEffect(() => {
+    const handler = () => handlePrint();
+    window.addEventListener('pos:print-request', handler);
+    return () => window.removeEventListener('pos:print-request', handler);
+  }, [handlePrint]);
 
   // ─── Product search ───────────────────────────────────────────────────────
   const { data: productsData } = useQuery({
@@ -349,7 +476,7 @@ export default function POSScreen() {
       setSelectedCustomer(null);
       setSelectedCartItemId(null);
       setShowPayment(false);
-      setTimeout(() => handlePrint(), 400);
+      setTimeout(() => handlePrint(sale as ReceiptData), 400);
     },
     onError: (err) => {
       toast.error(apiError(err));
@@ -627,6 +754,7 @@ export default function POSScreen() {
                 value={customerSearch}
                 onChange={(e) => { setCustomerSearch(e.target.value); setShowCustomerSearch(true); }}
                 onFocus={() => setShowCustomerSearch(true)}
+                onBlur={() => setTimeout(() => setShowCustomerSearch(false), 150)}
                 placeholder="Search customer (optional)"
                 className="w-full pl-9 pr-4 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />

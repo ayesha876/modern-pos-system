@@ -63,7 +63,22 @@ input:not(:-webkit-autofill) { animation-name: onAutoFillCancel; animation-durat
 .pos-grid { display: grid; grid-template-columns: 1fr 420px; height: calc(100vh - 64px); }
 .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .receipt-print { @apply hidden; }
-@media print { .receipt-print { @apply block; } .no-print { @apply hidden; } }
+
+/* Print: hide the entire UI and show only the thermal receipt */
+@media print {
+  body * { visibility: hidden; }
+  .receipt-print,
+  .receipt-print * { visibility: visible; }
+  .receipt-print {
+    display: block !important;
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    padding: 4mm;
+  }
+  .no-print { display: none !important; }
+}
 
 /* Global UI polish */
 @layer components {

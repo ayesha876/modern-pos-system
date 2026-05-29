@@ -74,6 +74,7 @@ export const getAuditLogs = async (req: Request, res: Response) => {
     ...(search && {
       OR: [
         { entityId: { contains: search } },
+        { entityName: { contains: search } },
         { user: { firstName: { contains: search } } },
         { user: { lastName: { contains: search } } },
       ],

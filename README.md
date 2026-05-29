@@ -283,6 +283,36 @@ http://localhost:5000/api/docs
 
 ---
 
+## About
+
+**Al-Barkat POS** is an open-source, enterprise-grade Point of Sale system built for modern retail businesses. It was designed from the ground up to work offline as a desktop application (Electron) while remaining fully deployable as a web service — making it suitable for shops in areas with unreliable internet connectivity.
+
+### Why We Built This
+
+Most affordable POS solutions are either cloud-only (unusable without internet) or outdated legacy software with poor UX. Al-Barkat POS bridges that gap: a modern, fast, and offline-capable system that any retailer can self-host and own completely.
+
+### Who It's For
+
+- Small to medium retail stores, pharmacies, and grocery shops
+- Multi-branch businesses that need centralised reporting
+- Developers who want a production-ready POS codebase to build on or learn from
+
+### Key Design Decisions
+
+- **Offline-first desktop app** — packaged as an Electron installer, runs entirely on a local Node.js process with SQLite. No internet required for daily operations.
+- **Web-deployable** — the same backend can be pointed at PostgreSQL and deployed to any server for cloud/hybrid use.
+- **Domain-driven backend** — each business area (products, sales, inventory, employees, etc.) is a self-contained module with its own controller, routes, and validation.
+- **Role-based access** — four roles (Admin, Manager, Cashier, Inventory Staff) with granular permission checks on every route and UI element.
+- **Receipt printing** — supports both thermal (80mm) receipt printers via Electron's native print API and browser-based printing as a fallback.
+
+### Developer
+
+Built and maintained by **[ayesha876](https://github.com/ayesha876)**.
+
+Contributions, issue reports, and pull requests are welcome. See the [Planned Improvements](#planned-improvements) section for areas where help is most needed.
+
+---
+
 ## License
 
 MIT License — see [LICENSE](LICENSE) for details.

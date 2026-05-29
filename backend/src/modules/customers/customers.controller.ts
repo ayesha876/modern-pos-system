@@ -106,9 +106,10 @@ export const deleteCustomer = async (req: Request, res: Response) => {
 
 export const getCustomerPurchaseHistory = async (req: Request, res: Response) => {
   const { page, limit, skip } = parsePaginationParams(req.query);
+  const where = { customerId: req.params.id, status: 'COMPLETED', storeId: req.user!.storeId };
   const [sales, total] = await Promise.all([
     prisma.sale.findMany({
-      where: { customerId: req.params.id, status: 'COMPLETED' },
+      where,
       skip,
       take: limit,
       orderBy: { createdAt: 'desc' },
@@ -122,7 +123,7 @@ export const getCustomerPurchaseHistory = async (req: Request, res: Response) =>
         _count: { select: { items: true } },
       },
     }),
-    prisma.sale.count({ where: { customerId: req.params.id, status: 'COMPLETED' } }),
+    prisma.sale.count({ where }),
   ]);
   const result = sales.map((s) => ({ ...s, paymentStatus: s.status === 'COMPLETED' ? 'PAID' : 'PENDING' }));
   return paginate(res, result, total, page, limit);

@@ -52,7 +52,8 @@ app.use(morgan('combined', {
 app.use('/api/', rateLimiter);
 
 // ─── Static Files ──────────────────────────────────────────────────────────
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+const uploadDir = process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads');
+app.use('/uploads', express.static(uploadDir));
 
 // ─── Swagger API Docs ──────────────────────────────────────────────────────
 const swaggerSpec = swaggerJsdoc(swaggerOptions);
@@ -68,6 +69,15 @@ app.get('/health', (_req, res) => {
 
 // ─── API Routes ────────────────────────────────────────────────────────────
 app.use('/api/v1', routes);
+
+// ─── Frontend static files (Electron / production) ─────────────────────────
+if (process.env.NODE_ENV === 'production') {
+  const dist = process.env.FRONTEND_DIST || path.join(__dirname, '..', '..', 'frontend', 'dist');
+  app.use(express.static(dist));
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(dist, 'index.html'));
+  });
+}
 
 // ─── Error Handler ─────────────────────────────────────────────────────────
 app.use(errorHandler);

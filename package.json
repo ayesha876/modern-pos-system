@@ -1,0 +1,74 @@
+{
+  "name": "albarkat-pos-desktop",
+  "version": "1.0.2",
+  "description": "Al-Barkat POS System — Offline Desktop Application",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "build:backend": "cd backend && npm run build",
+    "build:frontend": "cd frontend && npm run build",
+    "build:all": "npm run build:backend && npm run build:frontend",
+    "installer": "node scripts/copy-node.js && electron-builder --win --x64",
+    "dist:win": "npm run build:all && npm run installer",
+    "dist:dir": "npm run build:all && electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^29.4.6",
+    "electron-builder": "^26.8.1"
+  },
+  "build": {
+    "appId": "com.niimistech.albarkat-pos",
+    "productName": "Al-Barkat POS",
+    "copyright": "Copyright © 2026 NiimTech Solutions",
+    "asar": false,
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "electron/main.js",
+      "electron/preload.js",
+      "electron/loading.html",
+      "package.json",
+      "backend/dist/**/*",
+      "backend/node_modules/**/*",
+      "frontend/dist/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "electron/seed.db",
+        "to": "seed.db"
+      },
+      {
+        "from": "node.exe",
+        "to": "node.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Al-Barkat POS",
+      "installerIcon": "electron/icon.ico",
+      "uninstallerIcon": "electron/icon.ico",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "menuCategory": "Al-Barkat",
+      "license": "LICENSE.txt"
+    }
+  }
+}

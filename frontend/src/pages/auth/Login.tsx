@@ -27,16 +27,28 @@ export default function Login() {
     e.preventDefault();
     setInlineError('');
 
+    // DOM fallback: password managers (KeePass, Bitwarden, etc.) inject values
+    // directly into the DOM, bypassing React's synthetic onChange. Reading from
+    // the DOM ensures we get the actual field value even when React state is stale.
+    const emailEl = document.getElementById('email') as HTMLInputElement | null;
+    const passwordEl = document.getElementById('password') as HTMLInputElement | null;
+    const emailValue = email || emailEl?.value || '';
+    const passwordValue = password || passwordEl?.value || '';
+
+    // Sync React state if DOM had a value we missed
+    if (!email && emailValue) setEmail(emailValue);
+    if (!password && passwordValue) setPassword(passwordValue);
+
     // Client-side validation
     const errs: { email?: string; password?: string } = {};
-    if (!email.trim()) errs.email = 'Please enter your email address.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errs.email = 'Please enter a valid email address.';
-    if (!password) errs.password = 'Please enter your password.';
+    if (!emailValue.trim()) errs.email = 'Please enter your email address.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue.trim())) errs.email = 'Please enter a valid email address.';
+    if (!passwordValue) errs.password = 'Please enter your password.';
     if (Object.keys(errs).length) { setFieldErrors(errs); return; }
 
     setLoading(true);
     try {
-      const res = await api.post('/auth/login', { email: email.trim(), password });
+      const res = await api.post('/auth/login', { email: emailValue.trim(), password: passwordValue });
       const { user, accessToken } = res.data.data;
       setAuth(user, accessToken);
       toast.success(`Welcome back, ${user.firstName}!`);

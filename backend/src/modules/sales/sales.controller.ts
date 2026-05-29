@@ -279,6 +279,8 @@ export const voidSale = async (req: Request, res: Response) => {
     // BUG-01: only restore stock for COMPLETED sales — HELD sales never deducted stock
     if (sale.status === 'COMPLETED') {
       for (const item of sale.items) {
+        // productId is null when the product has been deleted — no stock to restore
+        if (!item.productId) continue;
         const inv = await tx.inventory.findFirst({
           where: { productId: item.productId, storeId: req.user!.storeId },
         });
@@ -359,6 +361,8 @@ export const refundSale = async (req: Request, res: Response) => {
     });
 
     for (const item of refundItems) {
+      // productId is null when the product has been deleted — no stock to restore
+      if (!item.productId) continue;
       const inv = await tx.inventory.findFirst({
         where: { productId: item.productId, storeId: req.user!.storeId },
       });

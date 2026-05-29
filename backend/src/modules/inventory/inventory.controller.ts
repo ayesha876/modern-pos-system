@@ -72,6 +72,11 @@ export const adjustStock = async (req: Request, res: Response) => {
   });
   if (!product) throw new AppError('Product not found', 404);
 
+  const warehouse = await prisma.warehouse.findFirst({
+    where: { id: data.warehouseId, storeId: req.user!.storeId },
+  });
+  if (!warehouse) throw new AppError('Warehouse not found', 404);
+
   const inv = await prisma.inventory.upsert({
     where: {
       productId_variantId_warehouseId: {

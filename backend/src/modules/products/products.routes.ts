@@ -11,7 +11,7 @@ router.use(authenticate);
 
 // Products
 router.get('/', product.getProducts);
-router.get('/export', authorize('ADMIN', 'MANAGER'), product.exportProducts);
+router.get('/export', authorize('ADMIN', 'MANAGER'), auditLog('EXPORT', 'Product'), product.exportProducts);
 router.get('/barcode/:barcode', product.getProductByBarcode);
 router.get('/barcode-image', product.generateBarcode);
 router.get('/qrcode', product.generateQRCode);
@@ -21,7 +21,7 @@ router.put('/:id', authorize('ADMIN', 'MANAGER', 'INVENTORY_STAFF'), auditLog('U
 router.delete('/:id', authorize('ADMIN', 'MANAGER'), auditLog('DELETE', 'Product'), product.deleteProduct);
 router.patch('/:id/archive', authorize('ADMIN', 'MANAGER'), auditLog('ARCHIVE', 'Product'), product.archiveProduct);
 router.patch('/:id/unarchive', authorize('ADMIN', 'MANAGER'), auditLog('UNARCHIVE', 'Product'), product.unarchiveProduct);
-router.post('/bulk-import', authorize('ADMIN', 'MANAGER'), upload.single('file'), product.bulkImportProducts);
+router.post('/bulk-import', authorize('ADMIN', 'MANAGER'), upload.single('file'), auditLog('IMPORT', 'Product'), product.bulkImportProducts);
 
 // Categories
 router.get('/categories/all', product.getCategories);

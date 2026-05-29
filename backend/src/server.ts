@@ -6,10 +6,21 @@ import { startCronJobs } from './utils/cron';
 
 const PORT = parseInt(process.env.PORT || '5000', 10);
 
+async function runMigrations() {
+  // Add entityName column to audit_logs for installs upgrading from v1.0.1
+  try {
+    await prisma.$executeRawUnsafe(`ALTER TABLE audit_logs ADD COLUMN entityName TEXT`);
+    logger.info('Migration: added entityName to audit_logs');
+  } catch {
+    // Column already exists — no action needed
+  }
+}
+
 async function bootstrap() {
   try {
     await prisma.$connect();
     logger.info('✅ Database connected');
+    await runMigrations();
 
     const server = app.listen(PORT, () => {
       logger.info(`🚀 POS Server running on port ${PORT} [${process.env.NODE_ENV}]`);
